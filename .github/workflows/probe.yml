@@ -1,0 +1,96 @@
+name: probe
+
+# Synthetic probe: records which repository-variable values and runner image
+# each job sees on the first attempt and on re-runs. No secrets, no checkout.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  selector:
+    runs-on: ubuntu-24.04
+    outputs:
+      value: ${{ steps.observe.outputs.value }}
+      runs_on: ${{ steps.observe.outputs.runs_on }}
+      observed: ${{ steps.observe.outputs.observed }}
+    steps:
+      - id: observe
+        env:
+          V: ${{ vars.PROBE_VALUE }}
+          R: ${{ vars.PROBE_RUNS_ON }}
+          A: ${{ github.run_attempt }}
+        run: |
+          echo "value=$V" >> "$GITHUB_OUTPUT"
+          echo "runs_on=$R" >> "$GITHUB_OUTPUT"
+          line="PROBE job=selector attempt=$A value=$V runs_on=$R ImageOS=$ImageOS ImageVersion=$ImageVersion arch=$RUNNER_ARCH runner=$RUNNER_NAME"
+          echo "$line"
+          echo "observed=$line" >> "$GITHUB_OUTPUT"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
+  direct:
+    runs-on: ${{ fromJSON(vars.PROBE_RUNS_ON) }}
+    outputs:
+      observed: ${{ steps.observe.outputs.observed }}
+    steps:
+      - id: observe
+        env:
+          V: ${{ vars.PROBE_VALUE }}
+          R: ${{ vars.PROBE_RUNS_ON }}
+          F: ${{ vars.PROBE_FAIL }}
+          A: ${{ github.run_attempt }}
+        run: |
+          line="PROBE job=direct attempt=$A value=$V vars_runs_on=$R fail=$F ImageOS=$ImageOS ImageVersion=$ImageVersion arch=$RUNNER_ARCH runner=$RUNNER_NAME"
+          echo "$line"
+          echo "observed=$line" >> "$GITHUB_OUTPUT"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+      - name: fail when PROBE_FAIL is true
+        if: vars.PROBE_FAIL == 'true'
+        run: |
+          echo "PROBE job=direct failing on purpose"
+          exit 1
+
+  via-selector:
+    needs: selector
+    runs-on: ${{ fromJSON(needs.selector.outputs.runs_on) }}
+    outputs:
+      observed: ${{ steps.observe.outputs.observed }}
+    steps:
+      - id: observe
+        env:
+          SV: ${{ needs.selector.outputs.value }}
+          SR: ${{ needs.selector.outputs.runs_on }}
+          V: ${{ vars.PROBE_VALUE }}
+          F: ${{ vars.PROBE_FAIL }}
+          A: ${{ github.run_attempt }}
+        run: |
+          line="PROBE job=via-selector attempt=$A selector_value=$SV selector_runs_on=$SR vars_value=$V fail=$F ImageOS=$ImageOS ImageVersion=$ImageVersion arch=$RUNNER_ARCH runner=$RUNNER_NAME"
+          echo "$line"
+          echo "observed=$line" >> "$GITHUB_OUTPUT"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+      - name: fail when PROBE_FAIL is true
+        if: vars.PROBE_FAIL == 'true'
+        run: |
+          echo "PROBE job=via-selector failing on purpose"
+          exit 1
+
+  slow:
+    runs-on: ${{ fromJSON(vars.PROBE_RUNS_ON) }}
+    outputs:
+      observed: ${{ steps.observe.outputs.observed }}
+    steps:
+      - id: observe
+        env:
+          V: ${{ vars.PROBE_VALUE }}
+          R: ${{ vars.PROBE_RUNS_ON }}
+          S: ${{ vars.PROBE_SLEEP || 5 }}
+          A: ${{ github.run_attempt }}
+        run: |
+          line="PROBE job=slow attempt=$A value=$V vars_runs_on=$R sleep=$S ImageOS=$ImageOS ImageVersion=$ImageVersion arch=$RUNNER_ARCH runner=$RUNNER_NAME"
+          echo "$line"
+          echo "observed=$line" >> "$GITHUB_OUTPUT"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+      - name: sleep
+        env:
+          S: ${{ vars.PROBE_SLEEP || 5 }}
+        run: sleep "$S"
