@@ -1,0 +1,41 @@
+name: service-gate
+
+# Synthetic probe for zxtix PR #14 and panggil-ai PR #45 (16 Dec 2026): a blocked lane
+# (PROBE_LANE unset) must not pull or start service containers, and must fail in the
+# lane check. Same expressions as the real workflows, with PROBE_LANE for CI_HEAVY_RUNS_ON.
+on: workflow_dispatch
+
+jobs:
+  tests:
+    name: Tests and coverage (probe)
+    runs-on: ${{ fromJSON(vars.PROBE_LANE || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    services:
+      postgres:
+        # Empty image = the service does not start (workflow syntax docs).
+        image: ${{ vars.PROBE_LANE != '' && 'postgres:16' || '' }}
+        env:
+          POSTGRES_PASSWORD: probe-throwaway
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      redis:
+        image: ${{ vars.PROBE_LANE != '' && 'redis:7' || '' }}
+    steps:
+      - name: Check CI lane
+        if: ${{ vars.PROBE_LANE == '' }}
+        run: |
+          echo "::error title=CI blocked::PROBE_LANE unset (synthetic)."
+          exit 1
+
+      - name: Service state
+        env:
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          echo "postgres host port: ${PG_PORT:-none}"
+          docker ps --format '{{.Image}} {{.Status}}'
+          pg_isready -h 127.0.0.1 -p "$PG_PORT" -U postgres
