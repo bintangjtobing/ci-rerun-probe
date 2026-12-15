@@ -1,0 +1,57 @@
+name: fallback-ci
+
+# Synthetic PR CI for the fallback validation. The routed jobs read their lane from
+# vars.PROBE_RUNS_ON. lint-fixed (mixed-* branches only) runs on a fixed lane, like a
+# job that is never routed. No secrets, no checkout.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ${{ fromJSON(vars.PROBE_RUNS_ON) }}
+    steps:
+      - name: observe
+        env:
+          A: ${{ github.run_attempt }}
+          R: ${{ vars.PROBE_RUNS_ON }}
+        run: |
+          mkdir -p out
+          line="PROBE job=test attempt=$A vars_runs_on=$R ImageOS=$ImageOS runner=$RUNNER_NAME"
+          echo "$line" | tee out/result.txt
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-test
+          path: out/result.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    runs-on: ${{ fromJSON(vars.PROBE_RUNS_ON) }}
+    steps:
+      - name: observe
+        env:
+          A: ${{ github.run_attempt }}
+          R: ${{ vars.PROBE_RUNS_ON }}
+        run: |
+          mkdir -p out
+          line="PROBE job=build attempt=$A vars_runs_on=$R ImageOS=$ImageOS runner=$RUNNER_NAME"
+          echo "$line" | tee out/result.txt
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-build
+          path: out/result.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  lint-fixed:
+    if: startsWith(github.head_ref, 'mixed-')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: observe
+        env:
+          A: ${{ github.run_attempt }}
+        run: echo "PROBE job=lint-fixed attempt=$A ImageOS=$ImageOS runner=$RUNNER_NAME" | tee -a "$GITHUB_STEP_SUMMARY"

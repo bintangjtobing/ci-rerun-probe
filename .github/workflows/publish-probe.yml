@@ -1,0 +1,18 @@
+name: publish-probe
+
+# Stands in for a deploy/publish workflow. It is never listed as eligible for the
+# automatic fallback. The job only runs on case-a* branches; elsewhere it is skipped.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: startsWith(github.head_ref, 'case-a')
+    runs-on: ${{ fromJSON(vars.PROBE_RUNS_ON) }}
+    steps:
+      - name: observe
+        env:
+          A: ${{ github.run_attempt }}
+        run: echo "PROBE job=publish attempt=$A ImageOS=$ImageOS runner=$RUNNER_NAME" | tee -a "$GITHUB_STEP_SUMMARY"
