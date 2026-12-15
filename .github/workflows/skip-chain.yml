@@ -1,0 +1,29 @@
+name: skip-chain
+
+# Synthetic probe for zxtix PR #18 (16 Dec 2026): does a skipped grandparent skip a job
+# with the default condition, and does an explicit !cancelled() condition fix it?
+on: workflow_dispatch
+
+jobs:
+  reuse:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+  ci-image:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ci-image ran
+  default-child:
+    needs: ci-image
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo default-child ran
+  explicit-child:
+    needs: ci-image
+    if: ${{ !cancelled() && needs.ci-image.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo explicit-child ran
